@@ -11,7 +11,9 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import heapq
 from html.parser import HTMLParser
+import itertools
 import json
 import os
 from pathlib import Path
@@ -57,6 +59,8 @@ PERIOD = 45.0
 MAX_SNAKE_SEGMENTS = 11
 INITIAL_SNAKE_SEGMENTS = 3
 SNAKE_GAIT_PERIOD = 1.2
+SNAKE_VARIANTS = 10
+DIRECTIONS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
 
 def fetch_graphql(user: str) -> list[dict]:
@@ -174,32 +178,68 @@ def validate(days: list[dict]) -> list[dict]:
     return result
 
 
-def route(targets: set[tuple[int, int]], width: int) -> list[tuple[int, int]]:
-    """Nearest real targets, linked by adjacent Manhattan grid steps."""
-    if not targets:
-        return [(x, 3) for x in range(2, width + 2)]
+def snake_start(variant: int, width: int) -> tuple[int, int, int]:
+    """Ten distinct entry points; the heading leaves two visible tail cells."""
+    return (
+        (2, 0, 0), (15, 1, 2), (17, 3, 2), (24, 2, 0), (28, 3, 0),
+        (29, 5, 0), (39, 1, 2), (45, 3, 2),
+        (width - 3, 0, 2), (width - 3, 6, 2),
+    )[variant]
+
+
+def route(targets: set[tuple[int, int]], width: int, variant: int = 0) -> list[tuple[int, int]]:
+    """Visit every active cell using adjacent steps without reversing direction."""
+    x, y, heading = snake_start(variant, width)
+    path = [(x, y)]
     remaining = set(targets)
-    start = min(remaining, key=lambda p: (p[0], p[1]))
-    # The head starts at column 2, leaving two visible squares behind it.
-    pos = (2, start[1])
-    path = [pos]
-    remaining.discard(pos)
+    remaining.discard((x, y))
+    visits = {(x, y)}
+    turn_order = (0, 1, -1) if variant % 2 == 0 else (0, -1, 1)
+
     while remaining:
-        target = min(remaining, key=lambda p: (abs(p[0] - pos[0]) + abs(p[1] - pos[1]), p[0], p[1]))
-        # Alternating axis order keeps long straight traversals from dominating.
-        horizontal_first = len(path) % 2 == 0
-        while pos != target:
-            x, y = pos
-            if (horizontal_first and x != target[0]) or y == target[1]:
-                x += 1 if target[0] > x else -1
-            else:
-                y += 1 if target[1] > y else -1
-            pos = (x, y)
-            path.append(pos)
-            remaining.discard(pos)
-    while pos[0] < width + 1:
-        pos = (pos[0] + 1, pos[1])
-        path.append(pos)
+        origin = (x, y, heading)
+        costs = {origin: 0}
+        parents = {}
+        tie = itertools.count()
+        queue = [(0, next(tie), origin)]
+        destination = None
+        while queue:
+            cost, _, state = heapq.heappop(queue)
+            if cost != costs[state]:
+                continue
+            sx, sy, direction = state
+            if (sx, sy) in remaining:
+                destination = state
+                break
+            for turn in turn_order:
+                new_direction = (direction + turn) % 4
+                dx, dy = DIRECTIONS[new_direction]
+                nx, ny = sx + dx, sy + dy
+                if not (0 <= nx < width and 0 <= ny < 7):
+                    continue
+                next_state = (nx, ny, new_direction)
+                next_cost = cost + 10 + (2 if turn else 0) + (3 if (nx, ny) in visits else 0)
+                if next_cost < costs.get(next_state, float("inf")):
+                    costs[next_state] = next_cost
+                    parents[next_state] = state
+                    heapq.heappush(queue, (next_cost, next(tie), next_state))
+        if destination is None:
+            raise ValueError("Snake could not reach every contribution")
+        segment = []
+        state = destination
+        while state != origin:
+            segment.append(state)
+            state = parents[state]
+        for x, y, heading in reversed(segment):
+            path.append((x, y))
+            visits.add((x, y))
+            remaining.discard((x, y))
+
+    # Continue in the current direction until the head leaves the calendar.
+    dx, dy = DIRECTIONS[heading]
+    while 0 <= x < width and 0 <= y < 7:
+        x, y = x + dx, y + dy
+        path.append((x, y))
     return path
 
 
@@ -221,19 +261,22 @@ def transform(dx: float = 0, dy: float = 0, scale: float = 1) -> str:
     return f"transform:translate({dx:.2f}px,{dy:.2f}px) scale({scale:.3f})"
 
 
-def render(days: list[dict], theme: str) -> str:
+def render(days: list[dict], theme: str, variant: int = 0) -> str:
     th = THEMES[theme]
     width = max(d["x"] for d in days) + 1
     filled = [d for d in days if d["level"]]
     filled_index = {(d["x"], d["y"]): i for i, d in enumerate(filled)}
     targets = {(d["x"], d["y"]) for d in filled}
-    path = route(targets, width)
-    contact = {p: i for i, p in enumerate(path) if p in targets}
-    # Keep the first contact, including cells crossed on the way to a target.
+    path = route(targets, width, variant)
+    if not targets.issubset(path):
+        raise ValueError("Snake route missed a contribution")
+    cells = {(d["x"], d["y"]) for d in days}
+    contact = {}
+    # Every calendar square the head crosses disappears, including empty days.
     for i, p in enumerate(path):
-        if p in targets:
-            contact[p] = min(i, contact[p])
-    seed_material = ";".join(f"{d['date']}:{d['level']}:{d['count']}" for d in days)
+        if p in cells and p not in contact:
+            contact[p] = i
+    seed_material = f"variant:{variant};" + ";".join(f"{d['date']}:{d['level']}:{d['count']}" for d in days)
     rng = random.Random(int(hashlib.sha256(seed_material.encode()).hexdigest()[:16], 16))
     slots = [(d["x"], d["y"]) for d in filled]
     shuffled = slots[:]
@@ -241,6 +284,13 @@ def render(days: list[dict], theme: str) -> str:
     if len(slots) > 1 and shuffled == slots:
         shuffled = shuffled[1:] + shuffled[:1]
 
+    gait = (
+        (1.08, 2, 0), (1.12, -4, -.3), (1.07, 6, .4),
+        (1.13, -2, .6), (1.10, 4, -.6), (1.16, -5, 0),
+        (1.09, 7, .3), (1.14, 2, -.5), (1.11, -7, .2),
+        (1.18, 0, -.4),
+    )[variant]
+    peak, rotation, bob = gait
     css = [
         "text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}",
         ".mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}",
@@ -249,9 +299,9 @@ def render(days: list[dict], theme: str) -> str:
                                     (15, "opacity:0"), (45, "opacity:0")]),
         f".snake-gait{{animation:snake-gait {SNAKE_GAIT_PERIOD:g}s ease-in-out infinite}}",
         "@keyframes snake-gait{0%,100%{transform:scale(1) rotate(0deg)}"
-        "25%{transform:scale(1.03) rotate(-2deg)}"
-        "50%{transform:scale(1.08) rotate(2deg)}"
-        "75%{transform:scale(1.02) rotate(-1deg)}}",
+        f"25%{{transform:translateY({bob:.1f}px) scale(1.03) rotate({-rotation}deg)}}"
+        f"50%{{transform:translateY({-bob:.1f}px) scale({peak:.2f}) rotate({rotation}deg)}}"
+        f"75%{{transform:scale(1.02) rotate({-rotation / 2:g}deg)}}}}",
     ]
     body = []
     for day in days:
@@ -259,7 +309,21 @@ def render(days: list[dict], theme: str) -> str:
         cx, cy = LEFT + x * STEP + CELL / 2, TOP + y * STEP + CELL / 2
         color = th["levels"][level]
         if level == 0:
-            body.append(f'<rect x="{cx-5:g}" y="{cy-5:g}" width="10" height="10" rx="2.4" fill="{color}"/>')
+            if (x, y) in contact:
+                eat = 14.45 * contact[(x, y)] / max(1, len(path) - 1)
+                restore_start = 15.05 + rng.uniform(0, 4.45)
+                restore_end = min(20.95, restore_start + rng.uniform(.35, 1.20))
+                name = f"e{x}_{y}"
+                css.append(f".{name}{{animation:{name} 45s linear infinite}}")
+                css.append(keyframes(name, [
+                    (0, "opacity:1"), (max(.001, eat - .015), "opacity:1"),
+                    (eat + .10, "opacity:0"), (15, "opacity:0"),
+                    (restore_start, "opacity:0"), (restore_end, "opacity:1"),
+                    (45, "opacity:1"),
+                ]))
+                body.append(f'<rect class="{name}" x="{cx-5:g}" y="{cy-5:g}" width="10" height="10" rx="2.4" fill="{color}"/>')
+            else:
+                body.append(f'<rect x="{cx-5:g}" y="{cy-5:g}" width="10" height="10" rx="2.4" fill="{color}"/>')
             continue
         index = filled_index[(x, y)]
         eat = 14.45 * contact[(x, y)] / max(1, len(path) - 1)
@@ -340,8 +404,10 @@ def render(days: list[dict], theme: str) -> str:
     # from the head through the body while the snake crawls.
     contact_steps = sorted(contact.values())
     snake_count = min(MAX_SNAKE_SEGMENTS, len(contact_steps) + INITIAL_SNAKE_SEGMENTS)
-    first_y = path[0][1]
-    trail = [(-1, first_y), (0, first_y), (1, first_y)] + path
+    start_x, start_y, start_heading = snake_start(variant, width)
+    initial_dx, initial_dy = DIRECTIONS[start_heading]
+    trail = [(start_x - n * initial_dx, start_y - n * initial_dy)
+             for n in (3, 2, 1)] + path
     snake_parts = []
     for segment in range(snake_count - 1, -1, -1):
         name = f"snake-move{segment}"
@@ -374,10 +440,16 @@ def render(days: list[dict], theme: str) -> str:
         css.append(keyframes(grow, growth_frames))
         animation = f"{grow} 45s ease-out infinite"
         if segment == 0:
-            css.append(keyframes("snake-head-size", [
-                (0, "transform:scale(1)"), (14.45, "transform:scale(1.16)"),
-                (15, "transform:scale(1)"), (45, "transform:scale(1)"),
-            ]))
+            step_time = 14.45 / max(1, len(path) - 1)
+            bites = [] if 0 in contact.values() else [(0, "transform:scale(1)")]
+            for index in sorted(set(contact.values())):
+                at = step_time * index
+                if index:
+                    bites.append((at - step_time * .2, "transform:scale(1)"))
+                bites.append((at, f"transform:scale({1.12 + .006 * variant:.3f})"))
+                bites.append((at + step_time * .4, "transform:scale(1)"))
+            bites.extend([(15, "transform:scale(1)"), (45, "transform:scale(1)")])
+            css.append(keyframes("snake-head-size", bites))
             animation += ",snake-head-size 45s ease-in-out infinite"
         css.append(f".snake-piece{segment}{{animation:{animation}}}")
         size = max(2.8, 10 - .72 * segment)
@@ -416,7 +488,7 @@ def render(days: list[dict], theme: str) -> str:
         '<title id="title">GitHub contribution activity</title>'
         f'<desc id="desc">Real contribution calendar for malirty, {escape(days[0]["date"])} to '
         f'{escape(days[-1]["date"])}. A 45-second animation moves through snake, random restore, '
-        'gravity, particles, shuffle, and pulse phases.</desc>'
+        f'gravity, particles, shuffle, and pulse phases. Snake route {variant + 1} of 10.</desc>'
         '<style>' + "".join(css) + '</style>'
         f'<text x="47" y="21" font-size="13" font-weight="650" letter-spacing="1.1" fill="{th["text"]}">CONTRIBUTION ACTIVITY</text>'
         f'<text class="mono" x="755" y="21" text-anchor="end" font-size="10" letter-spacing="1.1" fill="{th["muted"]}">LAST 12 MONTHS</text>'
@@ -432,7 +504,12 @@ def main() -> int:
     parser.add_argument("--user", default="malirty")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--html-file", type=Path, help="local GitHub public-calendar HTML for visual QA")
+    parser.add_argument("--variant", type=int, choices=range(SNAKE_VARIANTS),
+                        help="snake route 0-9; defaults to a new route each UTC hour")
     args = parser.parse_args()
+    variant = args.variant if args.variant is not None else int(
+        dt.datetime.now(dt.timezone.utc).timestamp() // 3600
+    ) % SNAKE_VARIANTS
     try:
         if args.html_file:
             days = validate(load_public_html(args.html_file))
@@ -446,7 +523,7 @@ def main() -> int:
                 print(f"GraphQL unavailable ({exc}); trying GitHub public calendar", file=sys.stderr)
                 days = validate(fetch_public_html(args.user))
                 print("Source: GitHub public contribution calendar")
-        graphics = {theme: render(days, theme) for theme in THEMES}
+        graphics = {theme: render(days, theme, variant) for theme in THEMES}
         # Parsing before writing catches invalid XML and keeps prior files intact.
         import xml.etree.ElementTree as ET
         for svg in graphics.values():
@@ -457,7 +534,7 @@ def main() -> int:
             temporary = target.with_suffix(".svg.tmp")
             temporary.write_text(svg, encoding="utf-8")
             temporary.replace(target)
-        print(f"Rendered {len(days)} real days, {sum(d['level'] > 0 for d in days)} active cells")
+        print(f"Rendered {len(days)} real days, {sum(d['level'] > 0 for d in days)} active cells, snake route {variant + 1}/10")
         return 0
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"Activity generation stopped: {exc}", file=sys.stderr)
