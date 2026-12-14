@@ -32,17 +32,17 @@ jobs:
         run: python3 -B -m unittest discover -s scripts
 
       - name: Generate from real GitHub contribution data
-        run: python3 scripts/activity.py --user malirty --output dist
+        run: python3 scripts/activity.py --user malirty --output dist --year 2023 --year 2024 --year 2025 --year 2026 --year "$(TZ=Europe/Kyiv date +%Y)"
 
       - name: Publish changed SVGs to output
         shell: bash
         run: |
           git fetch origin output
           git worktree add --detach output-work origin/output
-          cp dist/activity-dark.svg dist/activity-light.svg output-work/
+          cp dist/activity-*.svg output-work/
           cd output-work
           git rm -f --ignore-unmatch snake-dark.svg snake-light.svg
-          git add activity-dark.svg activity-light.svg
+          git add -- activity-*.svg
           if git diff --cached --quiet; then
             echo 'Contribution graphics are already current.'
             exit 0

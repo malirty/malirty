@@ -43,10 +43,24 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(stack[(0, 6)] - stack[(0, 4)], activity.CELL + 1)
         self.assertEqual(stack[(0, 4)] - stack[(0, 2)], activity.CELL + 1)
 
-    def test_sparse_activity_emits_a_visible_particle_burst(self):
+    def test_dense_route_only_extends_the_snake_phase(self):
+        short = activity.AnimationTiming(20)
+        self.assertEqual(short.duration, activity.PERIOD)
+        dense = activity.AnimationTiming(500)
+        self.assertGreater(dense.duration, short.duration)
+        for index in range(2, 500):
+            begin = dense.at(activity.snake_time(index - 1, 500))
+            end = dense.at(activity.snake_time(index, 500))
+            self.assertAlmostEqual(end - begin, activity.MIN_SNAKE_STEP)
+        self.assertAlmostEqual(dense.at(33) - dense.at(27), 6)
+
+    def test_sparse_activity_uses_all_three_particle_patterns(self):
         days = activity.validate([{"date": "2026-01-01", "level": 3}], dt.date(2026, 1, 1))
         svg = ET.fromstring(activity.render(days, "light"))
-        self.assertGreaterEqual(len(svg.findall(".//{*}circle[@class='particle']")), 18)
+        particles = svg.findall(".//{*}circle[@class='particle']")
+        self.assertEqual(len(particles), 10)
+        self.assertEqual({particle.attrib['style'].split('--path:')[1] for particle in particles},
+                         set(activity.PARTICLE_PATTERNS))
 
 
 if __name__ == "__main__":
