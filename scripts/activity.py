@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Render a 45-second, six-phase contribution calendar from real GitHub data.
 
-The workflow uses GraphQL. --html-file accepts GitHub's public contribution
-calendar for local visual verification when an API token is unavailable.
+The workflow uses the public GitHub profile calendar. --html-file accepts
+the same calendar captured locally for visual verification.
 No SVG is written until the complete calendar has passed validation.
 """
 
@@ -14,23 +14,17 @@ import hashlib
 import heapq
 from html.parser import HTMLParser
 import itertools
-import json
-import os
+import math
 from pathlib import Path
 import random
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from xml.sax.saxutils import escape
+from zoneinfo import ZoneInfo
 
 
-LEVELS = {
-    "NONE": 0,
-    "FIRST_QUARTILE": 1,
-    "SECOND_QUARTILE": 2,
-    "THIRD_QUARTILE": 3,
-    "FOURTH_QUARTILE": 4,
-}
 THEMES = {
     "dark": {
         "empty": "#262a2f",
@@ -61,53 +55,10 @@ INITIAL_SNAKE_SEGMENTS = 3
 SNAKE_GAIT_PERIOD = 1.2
 SNAKE_VARIANTS = 10
 DIRECTIONS = ((1, 0), (0, 1), (-1, 0), (0, -1))
-
-
-def fetch_graphql(user: str) -> list[dict]:
-    token = os.environ.get("GH_GRAPHQL_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise RuntimeError("GH_GRAPHQL_TOKEN or GITHUB_TOKEN is required for GraphQL")
-    query = """query($login:String!){user(login:$login){contributionsCollection{
-      contributionCalendar{totalContributions weeks{contributionDays{
-        date weekday contributionCount contributionLevel}}}}}}"""
-    body = json.dumps({"query": query, "variables": {"login": user}}).encode()
-    request = urllib.request.Request(
-        "https://api.github.com/graphql",
-        data=body,
-        headers={
-            "Authorization": "Bearer " + token,
-            "Content-Type": "application/json",
-            "User-Agent": "malirty-profile-activity",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=25) as response:
-            payload = json.load(response)
-    except urllib.error.HTTPError as exc:
-        # Never print a response body: it may contain request context.
-        raise RuntimeError(f"GitHub GraphQL returned HTTP {exc.code}") from None
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"GitHub GraphQL network error: {exc.reason}") from None
-    if payload.get("errors"):
-        raise RuntimeError("GitHub GraphQL returned errors; calendar was not replaced")
-    try:
-        calendar = payload["data"]["user"]["contributionsCollection"]["contributionCalendar"]
-        days = []
-        for x, week in enumerate(calendar["weeks"]):
-            for day in week["contributionDays"]:
-                days.append({
-                    "date": day["date"],
-                    "x": x,
-                    "y": int(day["weekday"]),
-                    "count": int(day["contributionCount"]),
-                    "level": LEVELS[day["contributionLevel"]],
-                })
-        if sum(day["count"] for day in days) != calendar["totalContributions"]:
-            raise ValueError("contribution total disagrees with daily counts")
-        return days
-    except (KeyError, TypeError, ValueError) as exc:
-        raise RuntimeError(f"Invalid GraphQL calendar: {exc}") from None
+PARTICLES_PER_CELL = 12
+SNAKE_END = 14.45
+MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
+FLOOR_Y = TOP + 6 * STEP + CELL + 15
 
 
 class CalendarHTML(HTMLParser):
@@ -130,13 +81,6 @@ def parse_public_html(html: str) -> list[dict]:
     parser.feed(html)
     if not parser.days:
         raise RuntimeError("No GitHub contribution cells found in HTML")
-    first = min(dt.date.fromisoformat(d["date"]) for d in parser.days)
-    first_sunday = first - dt.timedelta(days=(first.weekday() + 1) % 7)
-    for day in parser.days:
-        date = dt.date.fromisoformat(day["date"])
-        day["x"] = (date - first_sunday).days // 7
-        day["y"] = (date.weekday() + 1) % 7
-        day["count"] = 0 if day["level"] == 0 else 1
     return parser.days
 
 
@@ -144,10 +88,11 @@ def load_public_html(path: Path) -> list[dict]:
     return parse_public_html(path.read_text(encoding="utf-8"))
 
 
-def fetch_public_html(user: str) -> list[dict]:
+def fetch_public_html(user: str, today: dt.date) -> list[dict]:
+    params = urllib.parse.urlencode({"from": dt.date(today.year, 1, 1), "to": today})
     request = urllib.request.Request(
-        f"https://github.com/users/{user}/contributions",
-        headers={"User-Agent": "malirty-profile-activity"},
+        f"https://github.com/users/{urllib.parse.quote(user, safe='')}/contributions?{params}",
+        headers={"User-Agent": "malirty-profile-activity", "Cache-Control": "no-cache"},
     )
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
@@ -159,38 +104,41 @@ def fetch_public_html(user: str) -> list[dict]:
     return parse_public_html(html)
 
 
-def validate(days: list[dict]) -> list[dict]:
-    if not 350 <= len(days) <= 371:
-        raise RuntimeError(f"Expected a full-year calendar, got {len(days)} days")
-    result = sorted(days, key=lambda d: d["date"])
-    dates = [dt.date.fromisoformat(d["date"]) for d in result]
-    if len(set(dates)) != len(dates):
-        raise RuntimeError("Duplicate contribution dates")
-    if any((b - a).days != 1 for a, b in zip(dates, dates[1:])):
-        raise RuntimeError("Contribution calendar has missing dates")
-    if dates[-1] < dt.date.today() - dt.timedelta(days=3):
-        raise RuntimeError("Contribution calendar is stale")
-    if any(d["level"] not in range(5) or d["count"] < 0 or
-           d["y"] not in range(7) or d["x"] < 0 for d in result):
-        raise RuntimeError("Invalid contribution cell")
-    if any((d["count"] == 0) != (d["level"] == 0) for d in result):
-        raise RuntimeError("Contribution counts and intensity levels disagree")
+def validate(days: list[dict], today: dt.date) -> list[dict]:
+    first = dt.date(today.year, 1, 1)
+    first_sunday = first - dt.timedelta(days=(first.weekday() + 1) % 7)
+    levels = {}
+    for day in days:
+        date = dt.date.fromisoformat(day["date"])
+        if not first <= date <= today:
+            continue
+        if date in levels or day["level"] not in range(5):
+            raise RuntimeError(f"Invalid or duplicate contribution cell on {date}")
+        levels[date] = day["level"]
+    result = []
+    for offset in range((today - first).days + 1):
+        date = first + dt.timedelta(days=offset)
+        if date not in levels:
+            raise RuntimeError(f"GitHub profile calendar is missing {date}")
+        week, weekday = divmod((date - first_sunday).days, 7)
+        result.append({"date": date.isoformat(), "level": levels[date], "x": week, "y": weekday})
     return result
 
 
 def snake_start(variant: int, width: int) -> tuple[int, int, int]:
-    """Ten distinct entry points; the heading leaves two visible tail cells."""
-    return (
-        (2, 0, 0), (15, 1, 2), (17, 3, 2), (24, 2, 0), (28, 3, 0),
-        (29, 5, 0), (39, 1, 2), (45, 3, 2),
-        (width - 3, 0, 2), (width - 3, 6, 2),
-    )[variant]
+    """Begin just outside the grid, facing inwards."""
+    if width == 1:
+        return (0, -1, 1) if variant % 2 == 0 else (0, 7, 3)
+    row = (1, 5, 3, 0, 6)[variant // 2]
+    return (-1, row, 0) if variant % 2 == 0 else (width, row, 2)
 
 
 def route(targets: set[tuple[int, int]], width: int, variant: int = 0) -> list[tuple[int, int]]:
     """Visit every active cell using adjacent steps without reversing direction."""
     x, y, heading = snake_start(variant, width)
-    path = [(x, y)]
+    dx, dy = DIRECTIONS[heading]
+    path = [(x, y), (x + dx, y + dy)]
+    x, y = path[-1]
     remaining = set(targets)
     remaining.discard((x, y))
     visits = {(x, y)}
@@ -240,6 +188,9 @@ def route(targets: set[tuple[int, int]], width: int, variant: int = 0) -> list[t
     while 0 <= x < width and 0 <= y < 7:
         x, y = x + dx, y + dy
         path.append((x, y))
+    for _ in range(MAX_SNAKE_SEGMENTS):
+        x, y = x + dx, y + dy
+        path.append((x, y))
     return path
 
 
@@ -257,8 +208,19 @@ def keyframes(name: str, frames: list[tuple[float, str]]) -> str:
     ) + "}"
 
 
-def transform(dx: float = 0, dy: float = 0, scale: float = 1) -> str:
-    return f"transform:translate({dx:.2f}px,{dy:.2f}px) scale({scale:.3f})"
+def transform(dx: float = 0, dy: float = 0, scale: float = 1, scale_y: float | None = None) -> str:
+    height = scale if scale_y is None else scale_y
+    return f"transform:translate({dx:.2f}px,{dy:.2f}px) scale({scale:.3f},{height:.3f})"
+
+
+def snake_time(step: int, path_length: int) -> float:
+    return 0.0 if step == 0 else .48 + (SNAKE_END - .48) * (step - 1) / (path_length - 2)
+
+
+def landing_positions(slots: list[tuple[int, int]]) -> dict[tuple[int, int], float]:
+    floor = FLOOR_Y - CELL / 2
+    columns = itertools.groupby(sorted(slots, key=lambda cell: (cell[0], -cell[1])), key=lambda cell: cell[0])
+    return {cell: floor - rank * (CELL + 1) for _, column in columns for rank, cell in enumerate(column)}
 
 
 def render(days: list[dict], theme: str, variant: int = 0) -> str:
@@ -276,9 +238,10 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
     for i, p in enumerate(path):
         if p in cells and p not in contact:
             contact[p] = i
-    seed_material = f"variant:{variant};" + ";".join(f"{d['date']}:{d['level']}:{d['count']}" for d in days)
+    seed_material = f"variant:{variant};" + ";".join(f"{d['date']}:{d['level']}" for d in days)
     rng = random.Random(int(hashlib.sha256(seed_material.encode()).hexdigest()[:16], 16))
     slots = [(d["x"], d["y"]) for d in filled]
+    landing = landing_positions(slots)
     shuffled = slots[:]
     rng.shuffle(shuffled)
     if len(slots) > 1 and shuffled == slots:
@@ -295,6 +258,9 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
         "text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}",
         ".mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}",
         ".snake-window{animation:snake-visible 45s linear infinite}",
+        ".floor{animation:floor 45s linear infinite}",
+        keyframes("floor", [(0, "opacity:0"), (21, "opacity:0"), (21.42, "opacity:.72"),
+                            (24.15, "opacity:.72"), (25.30, "opacity:0"), (45, "opacity:0")]),
         keyframes("snake-visible", [(0, "opacity:1"), (14.8, "opacity:1"),
                                     (15, "opacity:0"), (45, "opacity:0")]),
         f".snake-gait{{animation:snake-gait {SNAKE_GAIT_PERIOD:g}s ease-in-out infinite}}",
@@ -302,15 +268,29 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
         f"25%{{transform:translateY({bob:.1f}px) scale(1.03) rotate({-rotation}deg)}}"
         f"50%{{transform:translateY({-bob:.1f}px) scale({peak:.2f}) rotate({rotation}deg)}}"
         f"75%{{transform:scale(1.02) rotate({-rotation / 2:g}deg)}}}}",
+        ".particle{animation:scatter 45s linear infinite;animation-delay:var(--delay)}",
+        keyframes("scatter", [
+            (0, "opacity:0;transform:translate(0,0) scale(.25)"),
+            (27.34, "opacity:0;transform:translate(0,0) scale(.25);animation-timing-function:ease-out"),
+            (27.58, "opacity:1;transform:translate(calc(var(--x)*.27),calc(var(--y)*.27)) scale(1.12)"),
+            (29.25, "opacity:.93;transform:translate(var(--x),var(--y)) scale(.86);animation-timing-function:ease-in-out"),
+            (30.65, "opacity:.68;transform:translate(calc(var(--x)*.86),calc(var(--y)*.68 + 5px)) scale(.73);animation-timing-function:ease-in"),
+            (32.58, "opacity:0;transform:translate(0,0) scale(.25)"),
+            (45, "opacity:0;transform:translate(0,0) scale(.25)"),
+        ]),
+        "@media (prefers-reduced-motion:reduce){*{animation:none!important}}",
     ]
-    body = []
+    empty_cells = []
+    active_cells = []
+    particles = []
     for day in days:
         x, y, level = day["x"], day["y"], day["level"]
         cx, cy = LEFT + x * STEP + CELL / 2, TOP + y * STEP + CELL / 2
         color = th["levels"][level]
+        attributes = f'data-date="{day["date"]}" data-level="{level}"'
         if level == 0:
             if (x, y) in contact:
-                eat = 14.45 * contact[(x, y)] / max(1, len(path) - 1)
+                eat = snake_time(contact[(x, y)], len(path))
                 restore_start = 15.05 + rng.uniform(0, 4.45)
                 restore_end = min(20.95, restore_start + rng.uniform(.35, 1.20))
                 name = f"e{x}_{y}"
@@ -321,12 +301,12 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
                     (restore_start, "opacity:0"), (restore_end, "opacity:1"),
                     (45, "opacity:1"),
                 ]))
-                body.append(f'<rect class="{name}" x="{cx-5:g}" y="{cy-5:g}" width="10" height="10" rx="2.4" fill="{color}"/>')
+                empty_cells.append(f'<rect {attributes} class="{name}" x="{cx-5:g}" y="{cy-5:g}" width="10" height="10" rx="2.4" fill="{color}"/>')
             else:
-                body.append(f'<rect x="{cx-5:g}" y="{cy-5:g}" width="10" height="10" rx="2.4" fill="{color}"/>')
+                empty_cells.append(f'<rect {attributes} x="{cx-5:g}" y="{cy-5:g}" width="10" height="10" rx="2.4" fill="{color}"/>')
             continue
         index = filled_index[(x, y)]
-        eat = 14.45 * contact[(x, y)] / max(1, len(path) - 1)
+        eat = snake_time(contact[(x, y)], len(path))
         restore_start = 15.05 + rng.uniform(0, 4.45)
         restore_end = min(20.95, restore_start + rng.uniform(.35, 1.20))
         phase = rng.uniform(0, 1.0)
@@ -341,27 +321,29 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
             (42 + phase, "opacity:1"), (43.5 + phase / 2, "opacity:.90"),
             (45, "opacity:1"),
         ]))
-        delay = rng.uniform(.05, .70)
-        fall = rng.uniform(.85, 1.45)
-        # Land below the bottom row while retaining room inside the viewBox.
-        drop = (6 - y) * STEP + rng.uniform(15, 22)
-        impact = 21 + delay + fall
-        rebound = impact + rng.uniform(.19, .31)
-        settle = rebound + rng.uniform(.30, .45)
-        return_start = 24.10 + rng.uniform(0, .45)
-        return_end = 26.62 + rng.uniform(0, .25)
-        rebound_y = drop - min(10, drop * .22)
+        drop = landing[(x, y)] - cy
+        release = 21.06 + (6 - y) * .097 + .09 * math.sin(x * .42) + .09
+        gravity = 205
+        impact = release + math.sqrt(2 * drop / gravity)
+        bounce_height = min(8, drop * .10)
+        bounce_time = math.sqrt(2 * bounce_height / gravity)
+        rebound = impact + .065 + bounce_time
+        settle = rebound + bounce_time
+        return_start = 24.05 + y * .095 + .1 * (x % 4)
+        return_end = 26.15 + y * .075
+        accelerate = ";animation-timing-function:cubic-bezier(.333,0,.667,.333)"
+        brake = ";animation-timing-function:cubic-bezier(.333,.667,.667,1)"
         other_x, other_y = shuffled[index]
         dx, dy = (other_x - x) * STEP, (other_y - y) * STEP
         shuffle_delay = rng.uniform(0, .75)
         css.append(keyframes(f"m{index}", [
             (0, transform()),
-            (21 + delay, transform() + ";animation-timing-function:cubic-bezier(.55,.02,.95,.55)"),
-            (impact, transform(0, drop, .94) + ";animation-timing-function:cubic-bezier(.08,.82,.24,1)"),
-            (rebound, transform(0, rebound_y, 1.025) + ";animation-timing-function:cubic-bezier(.5,0,.9,.5)"),
-            (settle, transform(0, drop - min(2, drop * .1)) + ";animation-timing-function:ease-in"),
-            # One continuous ascent: zero velocity at both ends, fastest near the middle.
-            (return_start, transform(0, drop) + ";animation-timing-function:cubic-bezier(.65,0,.35,1)"),
+            (release, transform() + accelerate),
+            (impact, transform(0, drop, 1.08, .84)),
+            (impact + .065, transform(0, drop) + brake),
+            (rebound, transform(0, drop - bounce_height) + accelerate),
+            (settle, transform(0, drop)),
+            (return_start, transform(0, drop) + ";animation-timing-function:cubic-bezier(.62,0,.31,1)"),
             (return_end, transform()), (27, transform()),
             (33, transform()), (33 + shuffle_delay, transform()),
             (35.7 + shuffle_delay / 3, transform(dx, dy, .93)),
@@ -371,37 +353,25 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
             (43.5 + phase / 2, transform(scale=1.04)),
             (45, transform()),
         ]))
-        body.append(
+        active_cells.append(
             f'<g transform="translate({cx:g} {cy:g})"><g class="c{index}">'
-            f'<rect x="-5" y="-5" width="10" height="10" rx="2.4" fill="{color}"/>'
+            f'<rect {attributes} x="-5" y="-5" width="10" height="10" rx="2.4" fill="{color}"/>'
             '</g></g>'
         )
-        for dot in range(3):
-            angle_x = rng.uniform(-1, 1)
-            angle_y = rng.uniform(-1, 1)
-            distance = rng.uniform(11, 27)
-            px, py = angle_x * distance, angle_y * distance
-            name = f"p{index}_{dot}"
-            css.append(f".{name}{{animation:{name} 45s ease-in-out infinite}}")
-            css.append(keyframes(name, [
-                (0, "opacity:0;" + transform()),
-                (27, "opacity:0;" + transform()),
-                (27.4, "opacity:1;" + transform()),
-                (29.5 + rng.uniform(-.4, .4), "opacity:.75;" + transform(px, py, .75)),
-                (31.2, "opacity:.55;" + transform(px * .75, py * .75, .65)),
-                (32.85, "opacity:.85;" + transform()),
-                (33, "opacity:0;" + transform()),
-                (45, "opacity:0;" + transform()),
-            ]))
-            ox, oy = rng.uniform(-2, 2), rng.uniform(-2, 2)
-            body.append(
-                f'<g transform="translate({cx:g} {cy:g})"><circle class="{name}" '
-                f'cx="{ox:.2f}" cy="{oy:.2f}" r="1.35" fill="{th["particle"]}" opacity="0"/></g>'
-            )
+        particle_count = PARTICLES_PER_CELL + min(8, max(0, 12 - len(filled)))
+        angles = rng.uniform(0, math.tau)
+        dots = []
+        for dot in range(particle_count):
+            angle = angles + math.tau * dot / particle_count + rng.uniform(-.13, .13)
+            distance = rng.uniform(17, 43) if dot % 3 == 0 else rng.uniform(8, 27)
+            px, py = math.cos(angle) * distance, math.sin(angle) * distance * .84
+            radius = rng.uniform(.68, 1.16) if dot % 3 else rng.uniform(1.22, 1.77)
+            color = th["particle"] if dot % 3 else th["levels"][max(2, level)]
+            dots.append(f'<circle class="particle" r="{radius:.2f}" fill="{color}" opacity="0" '
+                        f'style="--x:{px:.2f}px;--y:{py:.2f}px;--delay:-{rng.uniform(0,.26):.3f}s"/>')
+        particles.append(f'<g transform="translate({cx:g} {cy:g})">' + "".join(dots) + '</g>')
 
-    # Three squares are visible from the first frame; later contributions
-    # unlock more of the translucent tail. A delayed square pulse travels
-    # from the head through the body while the snake crawls.
+    # The trail starts outside the clip. Each piece follows the head through the same edge.
     contact_steps = sorted(contact.values())
     snake_count = min(MAX_SNAKE_SEGMENTS, len(contact_steps) + INITIAL_SNAKE_SEGMENTS)
     start_x, start_y, start_heading = snake_start(variant, width)
@@ -415,7 +385,7 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
         frames = []
         for i in range(len(path)):
             x, y = trail[max(0, INITIAL_SNAKE_SEGMENTS + i - segment)]
-            t = 14.45 * i / max(1, len(path) - 1)
+            t = snake_time(i, len(path))
             frames.append((t, transform(LEFT + x * STEP + 5, TOP + y * STEP + 5)))
         frames.append((45, frames[-1][1]))
         css.append(keyframes(name, frames))
@@ -431,7 +401,7 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
                              (14.8, f"opacity:{opacity:.3f}"),
                              (15, "opacity:0"), (45, "opacity:0")]
         else:
-            unlock = 14.45 * contact_steps[segment - INITIAL_SNAKE_SEGMENTS] / max(1, len(path) - 1)
+            unlock = snake_time(contact_steps[segment - INITIAL_SNAKE_SEGMENTS], len(path))
             unlock = max(.01, unlock)
             growth_frames = [(0, "opacity:0"), (unlock, "opacity:0"),
                              (min(unlock + .18, 14.75), f"opacity:{opacity:.3f}"),
@@ -440,14 +410,14 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
         css.append(keyframes(grow, growth_frames))
         animation = f"{grow} 45s ease-out infinite"
         if segment == 0:
-            step_time = 14.45 / max(1, len(path) - 1)
-            bites = [] if 0 in contact.values() else [(0, "transform:scale(1)")]
+            bites = [(0, "transform:scale(1)")]
             for index in sorted(set(contact.values())):
-                at = step_time * index
-                if index:
-                    bites.append((at - step_time * .2, "transform:scale(1)"))
+                at = snake_time(index, len(path))
+                before = at - snake_time(index - 1, len(path))
+                after = snake_time(index + 1, len(path)) - at
+                bites.append((at - before * .2, "transform:scale(1)"))
                 bites.append((at, f"transform:scale({1.12 + .006 * variant:.3f})"))
-                bites.append((at + step_time * .4, "transform:scale(1)"))
+                bites.append((at + after * .4, "transform:scale(1)"))
             bites.extend([(15, "transform:scale(1)"), (45, "transform:scale(1)")])
             css.append(keyframes("snake-head-size", bites))
             animation += ",snake-head-size 45s ease-in-out infinite"
@@ -465,14 +435,11 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
 
     months = []
     previous_month = None
-    previous_x = -3
     for day in days:
         date = dt.date.fromisoformat(day["date"])
         month = (date.year, date.month)
         if month != previous_month:
-            if day["x"] - previous_x >= 3:
-                months.append((day["x"], date.strftime("%b").upper()))
-                previous_x = day["x"]
+            months.append((day["x"], MONTHS[date.month - 1]))
             previous_month = month
     labels = "".join(
         f'<text x="{LEFT+x*STEP}" y="49" font-size="9" letter-spacing="1.3" fill="{th["muted"]}">{escape(month)}</text>'
@@ -491,10 +458,16 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
         f'gravity, particles, shuffle, and pulse phases. Snake route {variant + 1} of 10.</desc>'
         '<style>' + "".join(css) + '</style>'
         f'<text x="47" y="21" font-size="13" font-weight="650" letter-spacing="1.1" fill="{th["text"]}">CONTRIBUTION ACTIVITY</text>'
-        f'<text class="mono" x="755" y="21" text-anchor="end" font-size="10" letter-spacing="1.1" fill="{th["muted"]}">LAST 12 MONTHS</text>'
+        f'<text class="mono" x="755" y="21" text-anchor="end" font-size="10" letter-spacing="1.1" fill="{th["muted"]}">YEAR TO DATE</text>'
         f'<path d="M47 29H755" stroke="{th["rule"]}" stroke-width="1"/>'
-        + labels + "".join(body)
-        + '<g class="snake-window" opacity="0">' + snake + '</g>'
+        f'<path class="floor" d="M{LEFT} {FLOOR_Y}H{LEFT + (width - 1) * STEP + CELL}" '
+        f'stroke="{th["rule"]}" stroke-width="1" opacity="0"/>'
+        f'<defs><clipPath id="snake-grid"><rect x="{LEFT}" y="{TOP}" '
+        f'width="{(width - 1) * STEP + CELL}" height="{6 * STEP + CELL}"/></clipPath>'
+        '<clipPath id="particle-field"><rect x="40" y="53" width="730" height="118"/></clipPath></defs>'
+        + labels + "".join(empty_cells) + "".join(active_cells)
+        + '<g clip-path="url(#particle-field)">' + "".join(particles) + '</g>'
+        + '<g class="snake-window" opacity="0" clip-path="url(#snake-grid)">' + snake + '</g>'
         + '</svg>\n'
     )
 
@@ -505,24 +478,17 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--html-file", type=Path, help="local GitHub public-calendar HTML for visual QA")
     parser.add_argument("--variant", type=int, choices=range(SNAKE_VARIANTS),
-                        help="snake route 0-9; defaults to a new route each UTC hour")
+                        help="snake route 0-9; defaults to a new route each Kyiv calendar day")
     args = parser.parse_args()
-    variant = args.variant if args.variant is not None else int(
-        dt.datetime.now(dt.timezone.utc).timestamp() // 3600
-    ) % SNAKE_VARIANTS
+    today = dt.datetime.now(ZoneInfo("Europe/Kyiv")).date()
+    variant = args.variant if args.variant is not None else today.toordinal() % SNAKE_VARIANTS
     try:
         if args.html_file:
-            days = validate(load_public_html(args.html_file))
+            raw_days = load_public_html(args.html_file)
         else:
-            try:
-                days = validate(fetch_graphql(args.user))
-                print("Source: GitHub GraphQL contribution calendar")
-            except RuntimeError as exc:
-                # GitHub's own public profile calendar needs no user token.
-                # The fallback is still validated before any file is replaced.
-                print(f"GraphQL unavailable ({exc}); trying GitHub public calendar", file=sys.stderr)
-                days = validate(fetch_public_html(args.user))
-                print("Source: GitHub public contribution calendar")
+            raw_days = fetch_public_html(args.user, today)
+            print("Source: GitHub public contribution calendar")
+        days = validate(raw_days, today)
         graphics = {theme: render(days, theme, variant) for theme in THEMES}
         # Parsing before writing catches invalid XML and keeps prior files intact.
         import xml.etree.ElementTree as ET
