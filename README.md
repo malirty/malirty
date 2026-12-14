@@ -16,9 +16,9 @@
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/output/activity-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/output/activity-light.svg" />
-  <img src="https://raw.githubusercontent.com/malirty/malirty/output/activity-dark.svg" width="100%" alt="Animated GitHub contribution calendar for malirty, generated from real GitHub data." />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-light.svg" />
+  <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-dark.svg" width="100%" alt="Animated GitHub contribution calendar for malirty, from January through today." />
 </picture>
 
 </div>

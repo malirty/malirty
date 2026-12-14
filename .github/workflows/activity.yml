@@ -2,7 +2,14 @@ name: Generate contribution activity
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17,47 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/activity.yml
+      - scripts/activity.py
+      - scripts/test_activity.py
+      - README.md
   workflow_dispatch:
 
 permissions:
@@ -21,12 +28,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check calendar and animation
+        run: python3 -B -m unittest discover -s scripts
+
       - name: Generate from real GitHub contribution data
-        env:
-          # PROFILE_READ_TOKEN can be a classic PAT with read:user if private
-          # contribution totals are desired. The API response is validated;
-          # GitHub's public calendar is the fallback if access is denied.
-          GH_GRAPHQL_TOKEN: ${{ secrets.PROFILE_READ_TOKEN || github.token }}
         run: python3 scripts/activity.py --user malirty --output dist
 
       - name: Publish changed SVGs to output
