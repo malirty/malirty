@@ -15,6 +15,8 @@
   <img src="./assets/tech-stack.svg" width="100%" alt="Tech stack: Python, JavaScript, HTML, CSS, Node.js, Electron, Swift, Git, GitHub, and VS Code." />
 </picture>
 
+<!-- BEGIN CONTRIBUTION CALENDAR -->
+
 <details name="profile-activity-year">
 <summary>2023</summary>
 <picture>
@@ -50,5 +52,7 @@
   <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg" width="100%" alt="Animated GitHub contribution calendar for 2026." />
 </picture>
 </details>
+
+<!-- END CONTRIBUTION CALENDAR -->
 
 </div>
