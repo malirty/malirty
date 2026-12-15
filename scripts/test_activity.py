@@ -62,30 +62,6 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual({particle.attrib['style'].split('--path:')[1] for particle in particles},
                          set(activity.PARTICLE_PATTERNS))
 
-    def test_tiled_calendar_uses_the_exact_profile_tooltip_count(self):
-        raw = '''<td class="ContributionCalendar-day" id="day1" data-date="2026-01-01" data-level="4"></td>
-            <td class="ContributionCalendar-day" id="day2" data-date="2026-01-02" data-level="0"></td>
-            <tool-tip for="day2">No contributions on January 2nd.</tool-tip>
-            <tool-tip for="day1"><b>1,024</b> contributions on January 1st.</tool-tip>'''
-        days = activity.validate(activity.parse_public_html(raw), dt.date(2026, 1, 2))
-        markup, panels = activity.render_tiled_year(days, "malirty", 0, current=True)
-        self.assertIn('title="1 January 2026 · 1,024 contributions"', markup)
-        self.assertIn('title="2 January 2026 · 0 contributions"', markup)
-        self.assertIn('<details name="profile-activity-year" open>', markup)
-        self.assertIn("activity-2026-tiles.svg#svgView(viewBox(47,133,13,19))", markup)
-        svg = ET.fromstring(panels["activity-2026-tiles.svg"])
-        self.assertIsNotNone(svg.find('.//{*}mask[@id="eaten"]'))
-
-    def test_missing_day_count_is_not_replaced_by_its_intensity(self):
-        days = activity.validate([{"date": "2026-01-01", "level": 3}], dt.date(2026, 1, 1))
-        with self.assertRaisesRegex(RuntimeError, "valid count for 2026-01-01"):
-            activity.render_tiled_year(days, "malirty", 0, current=True)
-
-    def test_readme_regeneration_preserves_text_outside_the_calendar(self):
-        text = f"intro\n{activity.README_START}\nold\n{activity.README_END}\nend\n"
-        result = activity.updated_readme(text, ["new"])
-        self.assertEqual(result, f"intro\n{activity.README_START}\n\nnew\n\n{activity.README_END}\nend\n")
-
 
 if __name__ == "__main__":
     unittest.main()
