@@ -17,7 +17,6 @@ import itertools
 import math
 from pathlib import Path
 import random
-import re
 import sys
 import urllib.error
 import urllib.parse
@@ -48,8 +47,6 @@ THEMES = {
 }
 CELL = 10
 STEP = 13
-TILE_ROW = 19
-TILE_WIDTH = 760
 LEFT = 47
 TOP = 57
 PERIOD = 45.0
@@ -65,42 +62,21 @@ SNAKE_ENTRY = .48
 MIN_SNAKE_STEP = .17
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 FLOOR_Y = TOP + 6 * STEP + CELL + 15
-README_START = "<!-- BEGIN CONTRIBUTION CALENDAR -->"
-README_END = "<!-- END CONTRIBUTION CALENDAR -->"
 
 
 class CalendarHTML(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.days: list[dict] = []
-        self.counts: dict[str, int] = {}
-        self.tooltip_for: str | None = None
-        self.tooltip_text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = dict(attrs)
-        if tag == "tool-tip":
-            self.tooltip_for = a.get("for")
-            self.tooltip_text = []
         if tag != "td":
             return
+        a = dict(attrs)
         if "ContributionCalendar-day" not in (a.get("class") or ""):
             return
         if a.get("data-date") and a.get("data-level") is not None:
-            self.days.append({"date": a["data-date"], "level": int(a["data-level"]), "id": a.get("id")})
-
-    def handle_data(self, data: str) -> None:
-        if self.tooltip_for:
-            self.tooltip_text.append(data)
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag != "tool-tip" or not self.tooltip_for:
-            return
-        value = re.match(r"(No|[0-9][0-9,]*) contributions? on ", "".join(self.tooltip_text).strip())
-        if value:
-            count = value[1]
-            self.counts[self.tooltip_for] = 0 if count == "No" else int(count.replace(",", ""))
-        self.tooltip_for = None
+            self.days.append({"date": a["data-date"], "level": int(a["data-level"])})
 
 
 def parse_public_html(html: str) -> list[dict]:
@@ -108,8 +84,6 @@ def parse_public_html(html: str) -> list[dict]:
     parser.feed(html)
     if not parser.days:
         raise RuntimeError("No GitHub contribution cells found in HTML")
-    for day in parser.days:
-        day["count"] = parser.counts.get(day.pop("id"))
     return parser.days
 
 
@@ -121,7 +95,7 @@ def fetch_public_html(user: str, today: dt.date) -> list[dict]:
     params = urllib.parse.urlencode({"from": dt.date(today.year, 1, 1), "to": today})
     request = urllib.request.Request(
         f"https://github.com/users/{urllib.parse.quote(user, safe='')}/contributions?{params}",
-        headers={"User-Agent": "malirty-profile-activity", "Cache-Control": "no-cache", "Accept-Language": "en"},
+        headers={"User-Agent": "malirty-profile-activity", "Cache-Control": "no-cache"},
     )
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
@@ -143,15 +117,14 @@ def validate(days: list[dict], today: dt.date) -> list[dict]:
             continue
         if date in levels or day["level"] not in range(5):
             raise RuntimeError(f"Invalid or duplicate contribution cell on {date}")
-        levels[date] = (day["level"], day.get("count"))
+        levels[date] = day["level"]
     result = []
     for offset in range((today - first).days + 1):
         date = first + dt.timedelta(days=offset)
         if date not in levels:
             raise RuntimeError(f"GitHub profile calendar is missing {date}")
         week, weekday = divmod((date - first_sunday).days, 7)
-        level, count = levels[date]
-        result.append({"date": date.isoformat(), "level": level, "count": count, "x": week, "y": weekday})
+        result.append({"date": date.isoformat(), "level": levels[date], "x": week, "y": weekday})
     return result
 
 
@@ -225,7 +198,7 @@ def route(targets: set[tuple[int, int]], width: int, variant: int = 0) -> list[t
 
 
 class AnimationTiming:
-    def __init__(self, path_length: float) -> None:
+    def __init__(self, path_length: int) -> None:
         self.snake_end = max(SNAKE_END, SNAKE_ENTRY + (path_length - 2) * MIN_SNAKE_STEP)
         self.duration = PERIOD + self.snake_end - SNAKE_END
         self.css_duration = f"{self.duration:.3f}s"
@@ -256,8 +229,8 @@ def snake_time(step: int, path_length: int) -> float:
     return 0.0 if step == 0 else SNAKE_ENTRY + (SNAKE_END - SNAKE_ENTRY) * (step - 1) / (path_length - 2)
 
 
-def landing_positions(slots: list[tuple[int, int]], floor_y: int = FLOOR_Y) -> dict[tuple[int, int], float]:
-    floor = floor_y - CELL / 2
+def landing_positions(slots: list[tuple[int, int]]) -> dict[tuple[int, int], float]:
+    floor = FLOOR_Y - CELL / 2
     columns = itertools.groupby(sorted(slots, key=lambda cell: (cell[0], -cell[1])), key=lambda cell: cell[0])
     return {cell: floor - rank * (CELL + 1) for _, column in columns for rank, cell in enumerate(column)}
 
@@ -538,223 +511,12 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
     )
 
 
-def render_atlas(days: list[dict], variant: int) -> str:
-    """Keep all tile views on one shared animation clock with lightweight SVG geometry."""
-    width = days[-1]["x"] + 1
-    height = TOP + 6 * TILE_ROW + CELL + 32
-    floor = height - 17
-    filled = [day for day in days if day["level"]]
-    slots = [(day["x"], day["y"]) for day in filled]
-    landings = landing_positions(slots, floor)
-    route_cells = route(set(slots), width, variant)
-
-    def center(x, y):
-        return LEFT + x * STEP + 5, TOP + y * TILE_ROW + 5
-
-    def path_data(cells):
-        return "M" + " L".join(f"{x} {y}" for x, y in map(lambda cell: center(*cell), cells))
-
-    def length(cells):
-        return sum(abs(x1 - x2) * STEP + abs(y1 - y2) * TILE_ROW
-                   for (x1, y1), (x2, y2) in zip(cells, cells[1:]))
-
-    head_length = length(route_cells)
-    entry_length = length(route_cells[:2])
-    timing = AnimationTiming(2 + (head_length - entry_length) / STEP)
-    duration = timing.css_duration
-    frames = timing.keyframes
-    start_x, start_y, heading = snake_start(variant, width)
-    dx, dy = DIRECTIONS[heading]
-    lead_in = MAX_SNAKE_SEGMENTS - 1
-    trail = [(start_x - i * dx, start_y - i * dy) for i in range(lead_in, 0, -1)] + route_cells
-    trail_length = length(trail)
-    unit = STEP if dx else TILE_ROW
-
-    def palette(theme):
-        colors = THEMES[theme]
-        props = {name: color for name, color in colors.items() if name != "levels"}
-        props.update({f"l{i}": color for i, color in enumerate(colors["levels"])})
-        return ":root{" + "".join(f"--{name}:{color};" for name, color in props.items()) + "}"
-
-    css = [
-        palette("light"), "@media (prefers-color-scheme:dark){" + palette("dark") + "}",
-        "text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}",
-        f".trace{{animation:trace {duration} linear infinite}}",
-        frames("trace", [(0, "stroke-dashoffset:100;opacity:1"),
-                         (SNAKE_ENTRY, f"stroke-dashoffset:{100 * (1 - entry_length / head_length):.5f};opacity:1"),
-                         (SNAKE_END, "stroke-dashoffset:0;opacity:1"), (15, "opacity:1"),
-                         (20.95, "opacity:0"), (45, "opacity:0")]),
-        f'.snake{{animation:snake-visible {duration} linear infinite}}',
-        frames("snake-visible", [(0, "opacity:1"), (SNAKE_END, "opacity:1"),
-                                 (15, "opacity:0"), (45, "opacity:0")]),
-        f".rest{{animation:rest {duration} linear infinite}}",
-        frames("rest", [(0, "opacity:1"), (21.12, "opacity:1"), (21.25, "opacity:0"),
-                        (38.8, "opacity:0"), (39, "opacity:1"), (45, "opacity:1")]),
-        f".floor{{animation:floor {duration} linear infinite}}",
-        frames("floor", [(0, "opacity:0"), (21, "opacity:0"), (21.45, "opacity:.72"),
-                         (24.3, "opacity:.72"), (25.6, "opacity:0"), (45, "opacity:0")]),
-        f".tile{{animation:tiles {duration} linear infinite}}",
-        frames("tiles", [
-            (0, "opacity:0;d:var(--home);transform:none"), (21.24, "opacity:0;d:var(--home);transform:none"),
-            (21.4, "opacity:1;d:var(--home);transform:none;animation-timing-function:cubic-bezier(.333,0,.667,.333)"),
-            (22.24, "opacity:1;d:var(--land);transform:none;animation-timing-function:ease-out"),
-            (22.49, "opacity:1;d:var(--land);transform:translateY(-4px)"),
-            (22.77, "opacity:1;d:var(--land);transform:none"),
-            (24.3, "opacity:1;d:var(--land);transform:none;animation-timing-function:ease-in-out"),
-            (26.25, "opacity:1;d:var(--home);transform:none"), (27.10, "opacity:1;d:var(--home)"),
-            (27.47, "opacity:0;d:var(--home)"), (32.72, "opacity:0;d:var(--home)"),
-            (33.15, "opacity:1;d:var(--home);animation-timing-function:ease-in-out"),
-            (35.80, "opacity:1;d:var(--shuffled);animation-timing-function:ease-in-out"),
-            (38.85, "opacity:1;d:var(--home)"), (39.1, "opacity:0;d:var(--home)"), (45, "opacity:0;d:var(--home)"),
-        ]),
-        f".spray{{animation-name:var(--path);animation-duration:{duration};animation-iteration-count:infinite;"
-        "animation-delay:var(--delay);animation-timing-function:ease-in-out;transform-origin:400px 110px}",
-        "@media (prefers-reduced-motion:reduce){*{animation:none!important}}",
-    ]
-    for name, shapes in {
-        "arc": ("translate(3px,-4px)", "translate(8px,-9px)", "translate(11px,4px)"),
-        "curl": ("rotate(1deg)", "rotate(-2deg)", "rotate(1.8deg)"),
-        "wave": ("translate(-5px,4px)", "translate(7px,-5px)", "translate(1px,2px)"),
-    }.items():
-        css.append(frames(name, [(0, "opacity:0;transform:none"), (27.5, "opacity:0;transform:none"),
-                                 (28.1, f"opacity:.9;transform:{shapes[0]}"),
-                                 (29.3, f"opacity:.82;transform:{shapes[1]}"),
-                                 (30.7, f"opacity:.62;transform:{shapes[2]}"),
-                                 (32.6, "opacity:0;transform:none"), (45, "opacity:0;transform:none")]))
-
-    shape_paths = [[] for _ in range(5)]
-    for day in days:
-        x, y = center(day["x"], day["y"])
-        shape_paths[day["level"]].append(f"M{x - 5} {y - 5}h10v10h-10z")
-    cells = [f'<path d="{"".join(parts)}" fill="var(--l{level})" class="{"rest" if level else "base"}"/>'
-             for level, parts in enumerate(shape_paths) if parts]
-    rng = random.Random(sum(day["level"] for day in days) + variant)
-    shuffled = slots[:]
-    rng.shuffle(shuffled)
-    motions = [([], [], []) for _ in range(5)]
-    dots = {pattern: [] for pattern in ("arc", "curl", "wave")}
-
-    def square(x, y):
-        return f"M{x - 5:g} {y - 5:g}h10v10h-10z"
-
-    for index, day in enumerate(filled):
-        col, row = slots[index]
-        x, y = center(col, row)
-        destination = center(*shuffled[index])
-        home, landing, shuffled_tiles = motions[day["level"]]
-        home.append(square(x, y))
-        landing.append(square(x, landings[(col, row)]))
-        shuffled_tiles.append(square(*destination))
-        for dot in range(PARTICLES_PER_CELL):
-            pattern = ("arc", "curl", "wave")[(col // 4 + row + variant + dot) % 3]
-            dots[pattern].append(f"M{x + rng.randint(-16, 16)} {y + rng.randint(-13, 13)}h1v1h-1z")
-
-    moved = []
-    for level, (home, landing, shuffled_tiles) in enumerate(motions):
-        if home:
-            key_paths = ";".join(f"--{name}:path('{''.join(parts)}')" for name, parts in
-                                 zip(("home", "land", "shuffled"), (home, landing, shuffled_tiles)))
-            moved.append(f'<path class="tile" fill="var(--l{level})" opacity="0" style="{key_paths}"/>')
-    particles = [f'<path class="spray" d="{"".join(parts)}" fill="var(--particle)" opacity="0" '
-                 f'style="--path:{name};--delay:-{i * .11:.2f}s"/>'
-                 for i, (name, parts) in enumerate(dots.items()) if parts]
-
-    snake = []
-    snake_times = f"0;{timing.at(SNAKE_ENTRY) / timing.duration:.7f};{timing.snake_end / timing.duration:.7f};1"
-    for segment in reversed(range(min(MAX_SNAKE_SEGMENTS, max(INITIAL_SNAKE_SEGMENTS, len(filled) + 3)))):
-        start = (lead_in - segment) * unit
-        end = trail_length - segment * unit
-        size = max(3, 10 - .67 * segment)
-        opacity = 1 if segment == 0 else .65 * .77 ** (segment - 1)
-        positions = ";".join(f"{point / trail_length:.7f}" for point in (start, start + entry_length, end, end))
-        snake.append(f'<g><animateMotion dur="{duration}" repeatCount="indefinite" calcMode="linear" '
-                     f'keyTimes="{snake_times}" keyPoints="{positions}"><mpath href="#snake-route"/></animateMotion>'
-                     f'<rect x="{-size / 2:.2f}" y="{-size / 2:.2f}" width="{size:.2f}" height="{size:.2f}" '
-                     f'rx="1.4" fill="var(--snake)" opacity="{opacity:.3f}"/></g>')
-    months = []
-    for day in days:
-        if day["date"].endswith("-01"):
-            month = int(day["date"][5:7])
-            months.append(f'<text x="{LEFT + day["x"] * STEP}" y="49" fill="var(--muted)">{MONTHS[month - 1]}</text>')
-    weekdays = [f'<text x="29" y="{TOP + row * TILE_ROW + 8}" fill="var(--muted)">{label}</text>'
-                for row, label in ((1, "M"), (3, "W"), (5, "F"))]
-    year = days[0]["date"][:4]
-    width_px = (width - 1) * STEP + CELL
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{TILE_WIDTH}" height="{height}" viewBox="0 0 {TILE_WIDTH} {height}">'
-        + '<style>' + "".join(css) + f'</style><defs><path id="snake-route" d="{path_data(trail)}"/>'
-        f'<mask id="eaten" maskUnits="userSpaceOnUse" x="0" y="0" width="{TILE_WIDTH}" height="{height}">'
-        f'<rect width="{TILE_WIDTH}" height="{height}" fill="white"/>'
-        f'<path d="{path_data(route_cells)}" class="trace" pathLength="100" fill="none" stroke="black" '
-        'stroke-width="11" stroke-dasharray="100" stroke-dashoffset="100"/></mask>'
-        f'<clipPath id="grid"><rect x="{LEFT}" y="{TOP}" width="{width_px}" height="{6 * TILE_ROW + CELL}"/></clipPath></defs>'
-        f'<text x="{LEFT}" y="21" font-size="13" font-weight="650" letter-spacing="1.1" fill="var(--text)">CONTRIBUTION ACTIVITY</text>'
-        f'<text x="755" y="21" text-anchor="end" font-size="10" fill="var(--muted)">{year}</text>'
-        f'<path d="M{LEFT} 29H755" stroke="var(--rule)"/><g font-size="9">' + "".join(months + weekdays) + '</g>'
-        f'<path class="floor" opacity="0" d="M{LEFT} {floor}h{width_px}" stroke="var(--rule)"/>'
-        + '<g mask="url(#eaten)">' + "".join(cells) + '</g>' + "".join(moved) + "".join(particles)
-        + '<g clip-path="url(#grid)" class="snake" opacity="0">' + "".join(snake) + '</g></svg>'
-    )
-
-
-def render_tiled_year(days: list[dict], user: str, variant: int, *, current: bool) -> tuple[str, dict[str, str]]:
-    year = days[0]["date"][:4]
-    width = days[-1]["x"] + 1
-    coordinates = {(day["x"], day["y"]): day for day in days}
-    rows = [[] for _ in range(7)]
-    footer = []
-    account = urllib.parse.quote(user, safe="")
-    base = f"https://raw.githubusercontent.com/{account}/{account}/refs/heads/output"
-    filename = f"activity-{year}-tiles.svg"
-
-    def tile(x: int, y: int, w: int, h: int, title: str = "") -> str:
-        tooltip = f' title="{escape(title)}"' if title else ""
-        loading = "" if current else ' loading="lazy"'
-        return (f'<picture><img src="{base}/{filename}#svgView(viewBox({x},{y},{w},{h}))" width="{w}" height="{h}" '
-                f'align="top" alt=""{loading}{tooltip}/></picture>')
-
-    top = tile(0, 0, TILE_WIDTH, TOP)
-    for row, cells in enumerate(rows):
-        y = TOP + row * TILE_ROW
-        cells.append(tile(0, y, LEFT, TILE_ROW))
-        for col in range(width):
-            day = coordinates.get((col, row))
-            title = ""
-            if day:
-                date = dt.date.fromisoformat(day["date"])
-                count = day["count"]
-                if count is None or (count == 0) != (day["level"] == 0):
-                    raise RuntimeError(f"GitHub profile calendar lacks a valid count for {date}")
-                unit = "contribution" if count == 1 else "contributions"
-                title = f"{date.day} {date:%B %Y} · {count:,} {unit}"
-            cells.append(tile(LEFT + col * STEP, y, STEP, TILE_ROW, title))
-        edge = LEFT + width * STEP
-        if edge < TILE_WIDTH:
-            cells.append(tile(edge, y, TILE_WIDTH - edge, TILE_ROW))
-    footer.append(tile(0, TOP + 7 * TILE_ROW, TILE_WIDTH, CELL + 32 - TILE_ROW))
-
-    lines = [top, *("".join(cells) for cells in rows), "".join(footer)]
-    opened = " open" if current else ""
-    markup = (f'<details name="profile-activity-year"{opened}>\n<summary>{year}</summary>\n'
-              '<pre>' + "\n".join(lines) + '</pre>\n</details>')
-    return markup, {filename: render_atlas(days, variant)}
-
-
-def updated_readme(text: str, sections: list[str]) -> str:
-    begin, start, rest = text.partition(README_START)
-    _, end, after = rest.partition(README_END)
-    if not start or not end or README_START in rest or README_END in after:
-        raise RuntimeError("Expected one contribution calendar block in README")
-    return begin + start + "\n\n" + "\n\n".join(sections) + "\n\n" + end + after
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--user", default="malirty")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--html-file", type=Path, help="local GitHub public-calendar HTML for visual QA")
     parser.add_argument("--year", type=int, action="append", help="render this calendar year; may be repeated")
-    parser.add_argument("--readme", type=Path, help="update the calendar block in this README with interactive tiles")
     parser.add_argument("--variant", type=int, choices=range(SNAKE_VARIANTS),
                         help="snake route 0-9; defaults to a new route each Kyiv calendar day")
     args = parser.parse_args()
@@ -766,7 +528,6 @@ def main() -> int:
         parser.error("--html-file only supports one calendar year")
     try:
         graphics = {}
-        sections = []
         for year in years:
             end = min(today, dt.date(year, 12, 31))
             variant = args.variant if args.variant is not None else end.toordinal() % SNAKE_VARIANTS
@@ -778,28 +539,18 @@ def main() -> int:
                     graphics[f"activity-{year}-{theme}.svg"] = svg
                 if year == today.year:
                     graphics[f"activity-{theme}.svg"] = svg
-            if args.readme:
-                markup, tiles = render_tiled_year(days, args.user, variant, current=year == today.year)
-                sections.append(markup)
-                graphics.update(tiles)
             print(f"Rendered {year}: {len(days)} real days, {sum(d['level'] > 0 for d in days)} active cells, "
                   f"snake route {variant + 1}/10")
         # Parsing before writing catches invalid XML and keeps prior files intact.
         import xml.etree.ElementTree as ET
         for svg in graphics.values():
             ET.fromstring(svg)
-        if args.readme:
-            readme = updated_readme(args.readme.read_text(encoding="utf-8"), sections)
         args.output.mkdir(parents=True, exist_ok=True)
         for filename, svg in graphics.items():
             target = args.output / filename
             temporary = target.with_suffix(".svg.tmp")
             temporary.write_text(svg, encoding="utf-8")
             temporary.replace(target)
-        if args.readme:
-            temporary = args.readme.with_suffix(".md.tmp")
-            temporary.write_text(readme, encoding="utf-8")
-            temporary.replace(args.readme)
         return 0
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"Activity generation stopped: {exc}", file=sys.stderr)

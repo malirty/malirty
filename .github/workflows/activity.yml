@@ -32,10 +32,9 @@ jobs:
         run: python3 -B -m unittest discover -s scripts
 
       - name: Generate from real GitHub contribution data
-        run: python3 scripts/activity.py --user malirty --output dist --readme README.md --year 2023 --year 2024 --year 2025 --year 2026 --year "$(TZ=Europe/Kyiv date +%Y)"
+        run: python3 scripts/activity.py --user malirty --output dist --year 2023 --year 2024 --year 2025 --year 2026 --year "$(TZ=Europe/Kyiv date +%Y)"
 
       - name: Publish changed SVGs to output
-        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           git fetch origin output
@@ -43,6 +42,7 @@ jobs:
           cp dist/activity-*.svg output-work/
           cd output-work
           git rm -f --ignore-unmatch snake-dark.svg snake-light.svg
+          git rm -f --ignore-unmatch -- 'activity-*-tiles.svg'
           git add -- activity-*.svg
           if git diff --cached --quiet; then
             echo 'Contribution graphics are already current.'
@@ -52,21 +52,3 @@ jobs:
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
               commit -m 'Update contribution activity graphics'
           git push origin HEAD:output
-
-      - name: Update calendar tooltips in README
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          if git diff --quiet -- README.md; then
-            exit 0
-          fi
-          git fetch origin main
-          if [ "$(git rev-parse origin/main)" != "$(git rev-parse HEAD)" ]; then
-            echo 'A newer main revision will regenerate the profile.'
-            exit 0
-          fi
-          git add -- README.md
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m 'Refresh profile contribution tooltips'
-          git push origin HEAD:main
