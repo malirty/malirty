@@ -22,8 +22,8 @@
       <div align="right">
         <!-- The heading float fixes the starting position of the calendar for every year. -->
         <picture>
-          <source media="(max-width: 360px)" width="116" height="166" srcset="./assets/activity-heading.svg" />
-          <img align="left" src="./assets/activity-heading.svg" alt="Contribution activity" />
+          <source media="(max-width: 360px)" width="116" height="166" srcset="./assets/activity-title.svg" />
+          <img align="left" src="./assets/activity-title.svg" alt="Contribution activity" />
         </picture>
         <details name="profile-activity-year" open>
           <summary dir="rtl"><picture><img src="./assets/activity-years.svg#year-2026" alt="2026" /></picture></summary>
