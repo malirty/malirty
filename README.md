@@ -19,17 +19,52 @@
 <table>
   <tr>
     <td valign="middle">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg" />
-        <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-light.svg" />
-        <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg" width="100%" alt="Animated GitHub contribution calendar for 2026." />
-      </picture>
+      <details name="profile-activity-year" open>
+        <summary><sub>2026</sub></summary>
+        <div id="activity-year-2026">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-light.svg" />
+            <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg" width="100%" alt="Animated GitHub contribution calendar for 2026." />
+          </picture>
+        </div>
+      </details>
+      <details name="profile-activity-year">
+        <summary><sub>2025</sub></summary>
+        <div id="activity-year-2025">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-dark.svg" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-light.svg" />
+            <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-dark.svg" width="100%" loading="lazy" alt="Animated GitHub contribution calendar for 2025." />
+          </picture>
+        </div>
+      </details>
+      <details name="profile-activity-year">
+        <summary><sub>2024</sub></summary>
+        <div id="activity-year-2024">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-dark.svg" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-light.svg" />
+            <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-dark.svg" width="100%" loading="lazy" alt="Animated GitHub contribution calendar for 2024." />
+          </picture>
+        </div>
+      </details>
+      <details name="profile-activity-year">
+        <summary><sub>2023</sub></summary>
+        <div id="activity-year-2023">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-dark.svg" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-light.svg" />
+            <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-dark.svg" width="100%" loading="lazy" alt="Animated GitHub contribution calendar for 2023." />
+          </picture>
+        </div>
+      </details>
     </td>
     <td width="64" align="center" valign="middle">
-      <strong>2026</strong><br />
-      <a href="https://github.com/malirty/malirty/blob/main/calendars/2025.md">2025</a><br />
-      <a href="https://github.com/malirty/malirty/blob/main/calendars/2024.md">2024</a><br />
-      <a href="https://github.com/malirty/malirty/blob/main/calendars/2023.md">2023</a>
+      <a href="#user-content-activity-year-2026">2026</a><br />
+      <a href="#user-content-activity-year-2025">2025</a><br />
+      <a href="#user-content-activity-year-2024">2024</a><br />
+      <a href="#user-content-activity-year-2023">2023</a>
     </td>
   </tr>
 </table>
