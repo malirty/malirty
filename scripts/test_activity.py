@@ -22,6 +22,19 @@ class ActivityTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "missing 2026-01-02"):
             activity.validate([{"date": "2026-01-01", "level": 0}], dt.date(2026, 1, 2))
 
+    def test_month_positions_match_across_years(self):
+        positions = []
+        for year in activity.PROFILE_YEARS:
+            start = dt.date(year, 1, 1)
+            end = dt.date(year, 12, 31)
+            dates = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+            days = activity.validate([{"date": date.isoformat(), "level": 0} for date in dates], end)
+            svg = ET.fromstring(activity.render(days, "dark"))
+            labels = [node for node in svg.findall("{*}text") if node.text in activity.MONTHS]
+            self.assertEqual([node.text for node in labels], activity.MONTHS)
+            positions.append([node.get("x") for node in labels])
+        self.assertTrue(all(columns == positions[0] for columns in positions))
+
     def test_every_route_enters_and_leaves_the_grid(self):
         for width in (1, 2, 52):
             targets = {(0, 0), (0, 6), (width - 1, 1), (width - 1, 4)}

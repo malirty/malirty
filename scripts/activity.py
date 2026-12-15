@@ -61,6 +61,16 @@ SNAKE_END = 14.45
 SNAKE_ENTRY = .48
 MIN_SNAKE_STEP = .17
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
+# Use a midweek offset for the fixed, non-leap-year ruler.
+MONTH_COLUMNS = [
+    ((dt.date(2001, month, 1) - dt.date(2001, 1, 1)).days + 3) // 7
+    for month in range(1, 13)
+]
+PROFILE_YEARS = (2026, 2025, 2024, 2023)
+PROFILE_COLORS = {
+    "dark": ("#0d1117", "#30363d", "#252b33", "#f0f3f6", "#a4acb6", "#212730", "#39424d", "#dce2e8"),
+    "light": ("#ffffff", "#d1d9e0", "#d8dee4", "#24292f", "#57606a", "#edf0f3", "#d1d9e0", "#505861"),
+}
 FLOOR_Y = TOP + 6 * STEP + CELL + 15
 
 
@@ -469,17 +479,10 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
         )
     snake = "".join(snake_parts)
 
-    months = []
-    previous_month = None
-    for day in days:
-        date = dt.date.fromisoformat(day["date"])
-        month = (date.year, date.month)
-        if month != previous_month:
-            months.append((day["x"], MONTHS[date.month - 1]))
-            previous_month = month
+    last_month = dt.date.fromisoformat(days[-1]["date"]).month
     labels = "".join(
-        f'<text x="{LEFT+x*STEP}" y="49" font-size="9" letter-spacing="1.3" fill="{th["muted"]}">{escape(month)}</text>'
-        for x, month in months
+        f'<text x="{LEFT + column * STEP}" y="49" font-size="9" letter-spacing="1.3" fill="{th["muted"]}">{month}</text>'
+        for column, month in zip(MONTH_COLUMNS[:last_month], MONTHS[:last_month])
     )
     labels += "".join(
         f'<text x="37" y="{TOP+y*STEP+8}" text-anchor="end" font-size="9" fill="{th["muted"]}">{label}</text>'
@@ -511,6 +514,36 @@ def render(days: list[dict], theme: str, variant: int = 0) -> str:
     )
 
 
+def render_profile_preview(calendar: str, theme: str) -> str:
+    panel, border, divider, text, muted, selected, selected_border, dot = PROFILE_COLORS[theme]
+    calendar_content = calendar.split(">", 1)[1].removesuffix("</svg>\n")
+    year_labels = "".join(
+        f'<text x="808" y="{94 + index * 33}" fill="{text if index == 0 else muted}">{year}</text>'
+        for index, year in enumerate(PROFILE_YEARS)
+    )
+    swatches = "".join(
+        f'<rect x="{667 + 13 * index}" y="205" width="10" height="10" rx="2" fill="{color}"/>'
+        for index, color in enumerate(THEMES[theme]["levels"])
+    )
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="888" height="232" viewBox="0 0 888 232"'
+        ' role="img" aria-labelledby="profile-title">'
+        '<title id="profile-title">Contribution activity · Interactive calendar preview</title>'
+        f'<rect x=".5" y=".5" width="887" height="231" rx="9" fill="{panel}" stroke="{border}"/>'
+        f'<path d="M1 59.5H887 M786.5 76V203" fill="none" stroke="{divider}"/>'
+        f'<text x="22" y="37" font-size="18" font-weight="650" letter-spacing="-.18" fill="{text}">'
+        'Contribution activity</text>'
+        '<svg x="19" y="76" width="753" height="138" viewBox="18 37 732 134"'
+        f' preserveAspectRatio="xMinYMin meet">{calendar_content}</svg>'
+        f'<rect x="798.5" y="76.5" width="70" height="27" rx="6" fill="{selected}" stroke="{selected_border}"/>'
+        f'<circle cx="856.5" cy="90" r="2.5" fill="{dot}"/>'
+        f'<g font-size="12" font-weight="600">{year_labels}</g>'
+        f'<g font-size="11" fill="{muted}"><text x="639" y="215">Less</text>'
+        f'{swatches}<text x="737" y="215">More</text></g>'
+        '</svg>\n'
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--user", default="malirty")
@@ -539,6 +572,8 @@ def main() -> int:
                     graphics[f"activity-{year}-{theme}.svg"] = svg
                 if year == today.year:
                     graphics[f"activity-{theme}.svg"] = svg
+                if year == PROFILE_YEARS[0]:
+                    graphics[f"activity-preview-{theme}.svg"] = render_profile_preview(svg, theme)
             print(f"Rendered {year}: {len(days)} real days, {sum(d['level'] > 0 for d in days)} active cells, "
                   f"snake route {variant + 1}/10")
         # Parsing before writing catches invalid XML and keeps prior files intact.
