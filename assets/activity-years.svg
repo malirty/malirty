@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="22" viewBox="0 0 56 22">
+  <style>
+    svg {
+      color: #e6edf3;
+      --fill: #212730;
+      --border: #39424d;
+    }
+    @media (prefers-color-scheme: light) {
+      svg {
+        color: #24292f;
+        --fill: #f0f2f5;
+        --border: #d1d9e0;
+      }
+    }
+  </style>
+  <view id="year-2026" viewBox="0 0 56 22"/>
+  <view id="year-2025" viewBox="0 22 56 22"/>
+  <view id="year-2024" viewBox="0 44 56 22"/>
+  <view id="year-2023" viewBox="0 66 56 22"/>
+  <defs>
+    <rect id="chip" x=".5" y=".5" width="55" height="21" rx="6" fill="var(--fill)" stroke="var(--border)"/>
+  </defs>
+  <g fill="currentColor" font-family="system-ui, sans-serif" font-size="13" font-weight="650" text-anchor="middle">
+    <use href="#chip"/>
+    <text x="28" y="15.5">2026</text>
+    <use href="#chip" y="22"/>
+    <text x="28" y="37.5">2025</text>
+    <use href="#chip" y="44"/>
+    <text x="28" y="59.5">2024</text>
+    <use href="#chip" y="66"/>
+    <text x="28" y="81.5">2023</text>
+  </g>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="134" height="20" viewBox="0 0 134 20">
+  <style>
+    svg {
+      color: #a4acb6;
+      --level-0: #262a2f;
+      --level-1: #4b5057;
+      --level-2: #777e87;
+      --level-3: #afb5bd;
+      --level-4: #f1f3f5;
+    }
+    @media (prefers-color-scheme: light) {
+      svg {
+        color: #5d666f;
+        --level-0: #e9ebee;
+        --level-1: #c8ccd1;
+        --level-2: #9ba1a8;
+        --level-3: #656c75;
+        --level-4: #252a30;
+      }
+    }
+  </style>
+  <g fill="currentColor" font-family="system-ui, sans-serif" font-size="11">
+    <text x="1" y="14">Less</text>
+    <text x="101" y="14">More</text>
+  </g>
+  <rect x="29" y="5" width="10" height="10" rx="2" fill="var(--level-0)"/>
+  <rect x="43" y="5" width="10" height="10" rx="2" fill="var(--level-1)"/>
+  <rect x="57" y="5" width="10" height="10" rx="2" fill="var(--level-2)"/>
+  <rect x="71" y="5" width="10" height="10" rx="2" fill="var(--level-3)"/>
+  <rect x="85" y="5" width="10" height="10" rx="2" fill="var(--level-4)"/>
+</svg>

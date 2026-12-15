@@ -1,39 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="130" height="140" viewBox="0 0 130 140">
+<svg xmlns="http://www.w3.org/2000/svg" width="181" height="162" viewBox="0 0 181 162">
   <style>
-    svg {
-      color: #a8adb4;
-      --muted: #8a9097;
-      --level-0: #262a2f;
-      --level-1: #4b5057;
-      --level-2: #777e87;
-      --level-3: #afb5bd;
-      --level-4: #f1f3f5;
-    }
+    text { fill: #f0f3f6; }
     @media (prefers-color-scheme: light) {
-      svg {
-        color: #3d434b;
-        --muted: #5d666f;
-        --level-0: #e9ebee;
-        --level-1: #c8ccd1;
-        --level-2: #9ba1a8;
-        --level-3: #656c75;
-        --level-4: #252a30;
-      }
+      text { fill: #24292f; }
     }
   </style>
-  <g font-family="system-ui, sans-serif" fill="currentColor" font-size="16" font-weight="650">
-    <text x="12" y="58">Contribution</text>
-    <text x="12" y="78">activity</text>
-  </g>
-  <g font-family="system-ui, sans-serif" fill="var(--muted)" font-size="9">
-    <text x="12" y="107">Less</text>
-    <text x="94" y="107">More</text>
-  </g>
-  <g>
-    <rect x="36" y="99" width="9" height="9" rx="2" fill="var(--level-0)"/>
-    <rect x="47" y="99" width="9" height="9" rx="2" fill="var(--level-1)"/>
-    <rect x="58" y="99" width="9" height="9" rx="2" fill="var(--level-2)"/>
-    <rect x="69" y="99" width="9" height="9" rx="2" fill="var(--level-3)"/>
-    <rect x="80" y="99" width="9" height="9" rx="2" fill="var(--level-4)"/>
-  </g>
+  <text x="11" y="35" font-family="system-ui, sans-serif" font-size="17" font-weight="650">Contribution activity</text>
 </svg>
