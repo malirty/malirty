@@ -16,23 +16,13 @@
 </picture>
 
 <div id="contribution-activity">
-<table>
-  <tr>
-    <th align="left">Contribution activity</th>
-  </tr>
-  <tr>
-    <td width="870">
-      <a href="https://malirty.github.io/malirty/">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-light.svg#svgView(viewBox(18%2C37%2C732%2C134);preserveAspectRatio(xMinYMin%20meet))" />
-          <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg#svgView(viewBox(18%2C37%2C732%2C134);preserveAspectRatio(xMinYMin%20meet))" width="100%" alt="Animated 2026 contribution calendar. Open the interactive calendar to choose a year." />
-        </picture>
-      </a>
-      <div align="right"><picture><img src="./assets/activity-legend.svg" alt="Contribution scale, less to more." /></picture></div>
-      <p align="left"><a href="https://malirty.github.io/malirty/">Open interactive calendar · 2023–2026</a></p>
-    </td>
-  </tr>
-</table>
+<a href="https://malirty.github.io/malirty/">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-preview-light.svg" />
+    <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-preview-dark.svg" width="100%" alt="Animated contribution calendar for 2026. Open the interactive calendar to select a year." />
+  </picture>
+</a>
+<p><a href="https://malirty.github.io/malirty/">Open interactive calendar · 2023–2026</a></p>
 </div>
 
 </div>
