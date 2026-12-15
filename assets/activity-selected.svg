@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="50" height="4" viewBox="0 0 50 4">
+  <style>
+    circle { fill: #bfc8d2; }
+    @media (prefers-color-scheme: light) {
+      circle { fill: #576574; }
+    }
+  </style>
+  <circle cx="45" cy="2" r="2"/>
+</svg>
