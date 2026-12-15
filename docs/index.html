@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <title>Contribution activity · Malirty</title>
+    <link rel="stylesheet" href="./calendar.css">
+    <script src="./calendar.js" defer></script>
+  </head>
+  <body>
+    <main class="calendar">
+      <header><h1>Contribution activity</h1></header>
+      <div class="content">
+        <section class="chart" aria-label="Contribution calendar">
+          <div class="plot" id="plot">
+            <picture>
+              <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-light.svg#svgView(viewBox(18%2C37%2C732%2C134);preserveAspectRatio(xMinYMin%20meet))">
+              <img src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg#svgView(viewBox(18%2C37%2C732%2C134);preserveAspectRatio(xMinYMin%20meet))" alt="Animated GitHub contributions for 2026">
+            </picture>
+          </div>
+          <div class="legend" aria-label="Contribution scale, less to more">
+            <span>Less</span>
+            <span class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span>More</span>
+          </div>
+          <p id="calendar-error" class="error" role="alert" hidden></p>
+        </section>
+        <fieldset class="years" id="years">
+          <legend class="visually-hidden">Year</legend>
+          <input class="visually-hidden" type="radio" name="year" id="year-2026" value="2026" checked>
+          <label for="year-2026">2026</label>
+          <input class="visually-hidden" type="radio" name="year" id="year-2025" value="2025">
+          <label for="year-2025">2025</label>
+          <input class="visually-hidden" type="radio" name="year" id="year-2024" value="2024">
+          <label for="year-2024">2024</label>
+          <input class="visually-hidden" type="radio" name="year" id="year-2023" value="2023">
+          <label for="year-2023">2023</label>
+        </fieldset>
+      </div>
+    </main>
+  </body>
+</html>
