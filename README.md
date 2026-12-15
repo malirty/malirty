@@ -15,40 +15,50 @@
   <img src="./assets/tech-stack.svg" width="100%" alt="Tech stack: Python, JavaScript, HTML, CSS, Node.js, Electron, Swift, Git, GitHub, and VS Code." />
 </picture>
 
-<div id="contribution-activity" align="right">
-<details name="profile-activity-year" open>
-  <summary dir="rtl"><kbd>2026</kbd></summary>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-light.svg" />
-    <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg" width="77%" alt="Animated GitHub contribution calendar for 2026." />
-  </picture>
-</details>
-<details name="profile-activity-year">
-  <summary dir="rtl"><kbd>2025</kbd></summary>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-light.svg" />
-    <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-dark.svg" width="77%" loading="lazy" alt="Animated GitHub contribution calendar for 2025." />
-  </picture>
-</details>
-<details name="profile-activity-year">
-  <summary dir="rtl"><kbd>2024</kbd></summary>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-light.svg" />
-    <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-dark.svg" width="77%" loading="lazy" alt="Animated GitHub contribution calendar for 2024." />
-  </picture>
-</details>
-<details name="profile-activity-year">
-  <summary dir="rtl"><kbd>2023</kbd></summary>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-light.svg" />
-    <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-dark.svg" width="77%" loading="lazy" alt="Animated GitHub contribution calendar for 2023." />
-  </picture>
-</details>
-<br clear="all" />
+<div id="contribution-activity">
+<table>
+  <tr>
+    <td width="870" valign="top">
+      <div align="right">
+        <!-- The heading float reserves the same space above every calendar. -->
+        <img align="left" src="./assets/activity-heading.svg" alt="Contribution activity. The scale runs from fewer to more contributions." />
+        <details name="profile-activity-year" open>
+          <summary dir="rtl"><kbd>2026</kbd></summary>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-light.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2026-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" width="92%" alt="Animated GitHub contribution calendar for 2026." />
+          </picture>
+        </details>
+        <details name="profile-activity-year">
+          <summary dir="rtl"><kbd>2025</kbd></summary>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-light.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2025-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" width="92%" loading="lazy" alt="Animated GitHub contribution calendar for 2025." />
+          </picture>
+        </details>
+        <details name="profile-activity-year">
+          <summary dir="rtl"><kbd>2024</kbd></summary>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-light.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2024-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" width="92%" loading="lazy" alt="Animated GitHub contribution calendar for 2024." />
+          </picture>
+        </details>
+        <details name="profile-activity-year">
+          <summary dir="rtl"><kbd>2023</kbd></summary>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-light.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" />
+            <img align="left" src="https://raw.githubusercontent.com/malirty/malirty/refs/heads/output/activity-2023-dark.svg#svgView(viewBox(24%2C32%2C760%2C139);preserveAspectRatio(xMidYMin%20meet))" width="92%" loading="lazy" alt="Animated GitHub contribution calendar for 2023." />
+          </picture>
+        </details>
+        <br clear="all" />
+      </div>
+    </td>
+  </tr>
+</table>
 </div>
 
 </div>
