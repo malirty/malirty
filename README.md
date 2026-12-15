@@ -22,7 +22,7 @@
       <div align="right">
         <!-- The heading float fixes the starting position of the calendar for every year. -->
         <picture>
-          <source media="(max-width: 360px)" width="116" height="162" srcset="./assets/activity-heading.svg" />
+          <source media="(max-width: 360px)" width="116" height="166" srcset="./assets/activity-heading.svg" />
           <img align="left" src="./assets/activity-heading.svg" alt="Contribution activity" />
         </picture>
         <details name="profile-activity-year" open>
